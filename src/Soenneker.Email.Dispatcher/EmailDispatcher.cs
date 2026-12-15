@@ -32,7 +32,7 @@ public sealed class EmailDispatcher : IEmailDispatcher
     {
         if (_useQueue)
         {
-            await _emailUtil.PlaceOnQueue(emailMessage, cancellationToken).NoSync();
+            await _emailUtil.PlaceOnQueue(emailMessage, EmailJsonContext.Default, cancellationToken).NoSync();
         }
         else
         {
