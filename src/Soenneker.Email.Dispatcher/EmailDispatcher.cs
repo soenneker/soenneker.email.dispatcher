@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Soenneker.Extensions.Configuration;
 using Soenneker.Messages.Email;
-using Soenneker.Extensions.ValueTask;
 using Soenneker.Extensions.Task;
 using System;
 
@@ -28,18 +27,27 @@ public sealed class EmailDispatcher : IEmailDispatcher
         _useQueue = bool.Parse(configuration.GetStringStrict("Email:UseQueue"));
     }
 
-    public async ValueTask Dispatch(EmailMessage emailMessage, CancellationToken cancellationToken = default)
+    public ValueTask Dispatch(EmailMessage emailMessage, CancellationToken cancellationToken = default)
     {
-        if (_useQueue)
-        {
-            await _emailUtil.PlaceOnQueue(emailMessage, EmailJsonContext.Default, cancellationToken).NoSync();
-        }
-        else
-        {
-            bool sent = await _sender.Send(emailMessage, cancellationToken).NoSync();
+        if (!_useQueue)
+            return SendDirect(emailMessage, cancellationToken);
 
-            if (!sent)
-                throw new InvalidOperationException("The configured email sender reported that the message was not sent.");
+        try
+        {
+            return _emailUtil.PlaceOnQueue(emailMessage, EmailJsonContext.Default, cancellationToken);
         }
+        catch (Exception ex)
+        {
+            // Match async method semantics, including cancellation with the original exception.
+            var builder = System.Runtime.CompilerServices.AsyncValueTaskMethodBuilder.Create();
+            builder.SetException(ex);
+            return builder.Task;
+        }
+    }
+
+    private async ValueTask SendDirect(EmailMessage emailMessage, CancellationToken cancellationToken)
+    {
+        if (!await _sender.Send(emailMessage, cancellationToken).NoSync())
+            throw new InvalidOperationException("The configured email sender reported that the message was not sent.");
     }
 }
